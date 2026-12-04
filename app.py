@@ -142,6 +142,76 @@ def make_graph(heights, title, highlight_segment=None, comparison=None):
     return figure
 
 
+def make_completed_map(heights):
+    figure = go.Figure(
+        go.Scatter(
+            x=list(range(1, len(heights) + 1)),
+            y=heights,
+            mode="lines+markers",
+            name="해저 지형",
+            line={"color": "#67d9ff", "width": 4},
+            marker={"color": "#b8efff", "size": 8},
+            fill="tozeroy",
+            fillcolor="rgba(5, 42, 82, 0.92)",
+            hovertemplate="탐사 지점 %{x}<br>높이 %{y}m<extra></extra>",
+        )
+    )
+    for boundary in (8.5, 16.5, 24.5):
+        figure.add_vline(
+            x=boundary,
+            line={"color": "rgba(180, 225, 250, 0.45)", "dash": "dash"},
+        )
+
+    figure.update_layout(
+        title="완성된 바닷속 지도",
+        xaxis_title="탐사 순서 (작전 1 → 작전 4)",
+        yaxis_title="지형 높이(m)",
+        font={"family": FONT_FAMILY, "size": 14, "color": "#e6f4ff"},
+        title_font={"family": FONT_FAMILY, "size": 24, "color": "#e6f4ff"},
+        paper_bgcolor="rgba(0, 0, 0, 0)",
+        plot_bgcolor="rgba(5, 23, 45, 0.72)",
+        showlegend=False,
+        margin={"l": 35, "r": 30, "t": 70, "b": 75},
+        height=650,
+        annotations=[
+            {
+                "x": x,
+                "y": y,
+                "text": text,
+                "showarrow": False,
+                "font": {"family": FONT_FAMILY, "size": 27, "color": "#ffffff"},
+                "bgcolor": "rgba(5, 23, 45, 0.72)",
+                "borderpad": 5,
+            }
+            for x, y, text in (
+                (3, 108, "🐙"),
+                (11, 72, "🐠"),
+                (19, 110, "🦈"),
+                (27, 35, "⚓ 난파선"),
+            )
+        ],
+    )
+    figure.update_xaxes(
+        range=[0.5, len(heights) + 0.5],
+        tickmode="array",
+        tickvals=list(range(1, len(heights) + 1)),
+        tickfont={"family": FONT_FAMILY, "size": 11, "color": "#e6f4ff"},
+        title_font={"family": FONT_FAMILY, "size": 16, "color": "#e6f4ff"},
+        color="#e6f4ff",
+        gridcolor="rgba(150, 195, 220, 0.16)",
+    )
+    figure.update_yaxes(
+        range=[0, 125],
+        dtick=10,
+        ticksuffix=" m",
+        tickfont={"family": FONT_FAMILY, "size": 13, "color": "#e6f4ff"},
+        title_font={"family": FONT_FAMILY, "size": 16, "color": "#e6f4ff"},
+        color="#e6f4ff",
+        gridcolor="rgba(150, 195, 220, 0.18)",
+    )
+    return figure
+
+
 def show_graph(heights, title, key, highlight_segment=None, comparison=None):
     figure = make_graph(
         heights,
@@ -150,6 +220,27 @@ def show_graph(heights, title, key, highlight_segment=None, comparison=None):
         comparison=comparison,
     )
     st.plotly_chart(figure, width="stretch", key=key)
+
+
+@st.fragment
+def render_sonar_graph_editor():
+    input_columns = st.columns(4)
+    student_heights = []
+    for index, point in enumerate(POINTS):
+        with input_columns[index % 4]:
+            height = st.number_input(
+                f"{point}번 지점 높이 (m)",
+                min_value=0,
+                max_value=100,
+                value=0,
+                step=10,
+                key=f"student_height_{point}",
+                disabled=st.session_state.get("mission2_complete", False),
+            )
+        student_heights.append(height)
+
+    st.session_state.student_graph_heights = student_heights
+    show_graph(student_heights, "네 그래프", "student_graph")
 
 
 def play_sonar_button(label, heights, key):
@@ -332,6 +423,7 @@ st.session_state.setdefault("stage", 0)
 st.session_state.setdefault("crew_name", "")
 st.session_state.setdefault("crew_name_input", "")
 st.session_state.setdefault("completed_missions", [])
+st.session_state.setdefault("collected_terrains", {})
 st.session_state.setdefault("quiz_graph", random.choice(list(QUIZ_GRAPHS)))
 st.session_state.setdefault("custom_graph_snapshot", None)
 st.session_state.setdefault("oxygen", 5)
@@ -346,6 +438,7 @@ if pending_oxygen_reset is not None:
         st.session_state.pop(key, None)
     for key in pending_oxygen_reset["progress_keys"]:
         st.session_state.pop(key, None)
+    st.session_state.collected_terrains.pop(st.session_state.stage, None)
     st.session_state.oxygen = 5
     oxygen_reset_notice = pending_oxygen_reset["message"]
 
@@ -420,6 +513,7 @@ elif st.session_state.stage == 1:
         if answer == quiz_letter:
             show_notice("정답이다! 소리의 높낮이를 잘 들었구나.", "success")
             finish_mission(1)
+            st.session_state.collected_terrains[1] = list(quiz_heights)
             st.session_state.mission1_complete = True
             promotion = promote_after_mission(1)
             if promotion:
@@ -453,22 +547,8 @@ elif st.session_state.stage == 2:
     )
 
     st.subheader("네가 그린 꺾은선그래프")
-    input_columns = st.columns(4)
-    student_heights = []
-    for index, point in enumerate(POINTS):
-        with input_columns[index % 4]:
-            height = st.number_input(
-                f"{point}번 지점 높이 (m)",
-                min_value=0,
-                max_value=100,
-                value=0,
-                step=10,
-                key=f"student_height_{point}",
-                disabled=st.session_state.get("mission2_complete", False),
-            )
-        student_heights.append(height)
-
-    show_graph(student_heights, "네 그래프", "student_graph")
+    render_sonar_graph_editor()
+    student_heights = st.session_state.student_graph_heights
 
     audio_columns = st.columns(2)
     with audio_columns[0]:
@@ -499,6 +579,7 @@ elif st.session_state.stage == 2:
         else:
             st.session_state.mission2_complete = True
             finish_mission(2)
+            st.session_state.collected_terrains[2] = list(SONAR_TERRAIN)
             show_notice("모두 맞았다! 네 그래프와 실제 지형이 딱 맞는구나.", "success")
             promotion = promote_after_mission(2)
             if promotion:
@@ -609,6 +690,7 @@ elif st.session_state.stage == 3:
         and st.session_state.get("reef_midpoint_complete")
     ):
         finish_mission(3)
+        st.session_state.collected_terrains[3] = list(REEF_TERRAIN)
         promotion = promote_after_mission(3)
         if promotion:
             show_notice(promotion, "success")
@@ -655,6 +737,9 @@ elif st.session_state.stage == 4:
         elif selected_route == safest_route:
             st.session_state.captain_report = report.strip()
             finish_mission(4)
+            st.session_state.collected_terrains[4] = list(
+                ROUTE_TERRAINS[selected_route]
+            )
             st.session_state.mission4_promotion = promote_after_mission(4)
             st.session_state.stage = 5
             st.rerun()
@@ -678,6 +763,25 @@ elif st.session_state.stage == 5:
     )
     st.subheader("함장에게 보낸 보고")
     st.write(st.session_state.get("captain_report", "보고 내용이 없네."))
+    terrain_collection = st.session_state.collected_terrains
+    if all(mission in terrain_collection for mission in range(1, 5)):
+        completed_heights = [
+            height
+            for mission in range(1, 5)
+            for height in terrain_collection[mission]
+        ]
+        st.plotly_chart(
+            make_completed_map(completed_heights),
+            width="stretch",
+            key="completed_terrain_map",
+        )
+        play_sonar_button(
+            "완성된 지도 소리로 듣기",
+            completed_heights,
+            "completed_map_audio",
+        )
+    else:
+        show_notice("모든 작전의 지형 자료를 모으면 완성된 지도를 볼 수 있다.", "info")
     st.subheader("다음 메뉴")
     st.write("네가 만든 해저 지형의 소리를 친구에게 들려주고 모양을 맞혀 보게 하자.")
     if st.button("나만의 해저 지형 만들기", type="primary", key="to_custom_terrain"):
