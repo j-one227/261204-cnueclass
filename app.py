@@ -104,13 +104,13 @@ def make_graph(heights, title, highlight_segment=None, comparison=None):
     figure.update_layout(
         title=title,
         xaxis_title="지점",
-        yaxis_title="높이 (m)",
+        yaxis_title="지형 높이(m)",
         font={"family": FONT_FAMILY, "size": 14, "color": "#e6f4ff"},
         paper_bgcolor="rgba(0, 0, 0, 0)",
         plot_bgcolor="rgba(5, 23, 45, 0.72)",
         legend={"orientation": "h", "y": -0.25},
         margin={"l": 25, "r": 20, "t": 55, "b": 65},
-        height=330,
+        height=460,
     )
     figure.update_xaxes(
         tickmode="array",
