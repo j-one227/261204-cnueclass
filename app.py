@@ -71,7 +71,7 @@ def make_graph(heights, title, highlight_segment=None, comparison=None):
             y=heights,
             mode="lines+markers",
             name=title,
-            line={"color": "#1677b8", "width": 3},
+            line={"color": "#67d9ff", "width": 3},
             marker={"size": 9},
         )
     )
@@ -105,13 +105,26 @@ def make_graph(heights, title, highlight_segment=None, comparison=None):
         title=title,
         xaxis_title="지점",
         yaxis_title="높이 (m)",
-        font={"family": FONT_FAMILY, "size": 14},
+        font={"family": FONT_FAMILY, "size": 14, "color": "#e6f4ff"},
+        paper_bgcolor="rgba(0, 0, 0, 0)",
+        plot_bgcolor="rgba(5, 23, 45, 0.72)",
         legend={"orientation": "h", "y": -0.25},
         margin={"l": 25, "r": 20, "t": 55, "b": 65},
         height=330,
     )
-    figure.update_xaxes(tickmode="array", tickvals=POINTS)
-    figure.update_yaxes(range=[0, 100], dtick=10, ticksuffix=" m")
+    figure.update_xaxes(
+        tickmode="array",
+        tickvals=POINTS,
+        gridcolor="rgba(150, 195, 220, 0.18)",
+        zerolinecolor="rgba(150, 195, 220, 0.3)",
+    )
+    figure.update_yaxes(
+        range=[0, 100],
+        dtick=10,
+        ticksuffix=" m",
+        gridcolor="rgba(150, 195, 220, 0.18)",
+        zerolinecolor="rgba(150, 195, 220, 0.3)",
+    )
     return figure
 
 
@@ -146,18 +159,107 @@ st.set_page_config(
     layout="wide",
 )
 
+st.markdown(
+    """
+    <style>
+    :root {
+        color-scheme: dark;
+        --navy-deep: #061426;
+        --navy-panel: #0b2038;
+        --navy-card: #102b46;
+        --sky-bright: #67d9ff;
+        --text-main: #e6f4ff;
+        --text-muted: #a9c5d9;
+    }
+
+    .stApp {
+        background:
+            radial-gradient(ellipse at 50% -18%, #17486a 0%, transparent 52%),
+            linear-gradient(155deg, #081a30 0%, var(--navy-deep) 68%, #09213a 100%);
+        color: var(--text-main);
+    }
+
+    [data-testid="stHeader"] {
+        background: rgba(6, 20, 38, 0.82);
+    }
+
+    [data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #0d2945 0%, #07182c 100%);
+        border-right: 1px solid rgba(103, 217, 255, 0.2);
+    }
+
+    [data-testid="stSidebar"] > div:first-child {
+        background: transparent;
+    }
+
+    .stApp h1, .stApp h2, .stApp h3 {
+        color: #dff6ff;
+        letter-spacing: 0.01em;
+    }
+
+    .stApp p, .stApp label, [data-testid="stMarkdownContainer"] {
+        color: var(--text-main);
+    }
+
+    [data-testid="stVerticalBlockBorderWrapper"],
+    [data-testid="stTable"],
+    [data-testid="stDataFrame"] {
+        border-color: rgba(103, 217, 255, 0.2);
+    }
+
+    .stButton > button {
+        color: #eafaff;
+        background: linear-gradient(135deg, #123b5b, #0d2b47);
+        border: 1px solid rgba(103, 217, 255, 0.52);
+        border-radius: 0.65rem;
+        transition: border-color 150ms ease, background 150ms ease;
+    }
+
+    .stButton > button:hover {
+        color: #ffffff;
+        background: #17496a;
+        border-color: var(--sky-bright);
+    }
+
+    .stButton > button[kind="primary"] {
+        color: #041522;
+        background: linear-gradient(135deg, #86e5ff, #45bce9);
+        border: 0;
+        font-weight: 700;
+    }
+
+    [data-baseweb="input"] > div,
+    [data-baseweb="textarea"] > div,
+    [data-baseweb="select"] > div {
+        background-color: #0a1d32;
+        border-color: rgba(103, 217, 255, 0.35);
+    }
+
+    [data-testid="stAlert"] {
+        background: rgba(14, 43, 68, 0.82);
+        border: 1px solid rgba(103, 217, 255, 0.22);
+    }
+
+    [data-testid="stAudio"] {
+        filter: saturate(0.85);
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 st.session_state.setdefault("stage", 0)
 st.session_state.setdefault("crew_name", "")
 st.session_state.setdefault("completed_missions", [])
 st.session_state.setdefault("quiz_graph", random.choice(list(QUIZ_GRAPHS)))
 
 stage_names = {
-    0: "승선 준비",
-    1: "작전 1: 음파 소리 훈련",
-    2: "작전 2: 해저 지형 탐지",
-    3: "작전 3: 암초 찾기",
-    4: "작전 4: 항로 결정",
-    5: "작전 완료",
+    0: "🚢 승선 준비",
+    1: "🌊 작전 1: 음파 소리 훈련",
+    2: "🔊 작전 2: 해저 지형 탐지",
+    3: "🛟 작전 3: 암초 찾기",
+    4: "🧭 작전 4: 항로 결정",
+    5: "🎉 작전 완료",
 }
 
 with st.sidebar:
@@ -167,10 +269,10 @@ with st.sidebar:
     st.write(f"성공한 작전 수: **{len(st.session_state.completed_missions)} / 4**")
     st.button("처음부터 다시 하기", on_click=restart_operation)
 
-st.title("딥 소나 작전: 소리로 그리는 바닷속 지도")
+st.title("🌊 딥 소나 작전: 소리로 그리는 바닷속 지도")
 
 if st.session_state.stage == 0:
-    st.header("승선 화면")
+    st.header("🚢 승선 화면")
     st.text_input("승무원 이름을 적어라", key="crew_name")
     st.info("함장의 작전 브리핑: 미지의 해역을 통과할 안전한 항로를 찾아라!")
     st.subheader("작전 순서")
@@ -190,7 +292,7 @@ if st.session_state.stage == 0:
             st.warning("승무원 이름부터 적어라!")
 
 elif st.session_state.stage == 1:
-    st.header("작전 1: 음파 소리 훈련")
+    st.header("🔊 작전 1: 음파 소리 훈련")
     st.write("잠망경은 닫아 두고 소리만 들어라. 어떤 그래프의 모양일까?")
     quiz_letter = st.session_state.quiz_graph
     quiz_heights = QUIZ_GRAPHS[quiz_letter]
@@ -226,7 +328,7 @@ elif st.session_state.stage == 1:
         )
 
 elif st.session_state.stage == 2:
-    st.header("작전 2: 해저 지형 탐지")
+    st.header("🌊 작전 2: 해저 지형 탐지")
     st.write("탐지 자료를 보고 지점마다 높이를 그래프로 옮겨라.")
     st.table(
         {
@@ -295,7 +397,7 @@ elif st.session_state.stage == 2:
         )
 
 elif st.session_state.stage == 3:
-    st.header("작전 3: 암초 찾기")
+    st.header("🛟 작전 3: 암초 찾기")
     st.write("선이 가장 가파르게 변한 곳을 찾아라. 가장 높은 곳과는 다를 수도 있다!")
     show_graph(REEF_TERRAIN, "새 해저 지형", "reef_graph")
 
@@ -372,7 +474,7 @@ elif st.session_state.stage == 3:
         )
 
 elif st.session_state.stage == 4:
-    st.header("작전 4: 항로 결정")
+    st.header("🧭 작전 4: 항로 결정")
     st.write("가장 가파른 구간의 높이 변화가 더 작은 항로가 안전하다.")
     route_columns = st.columns(2)
     for column, (route_name, heights) in zip(route_columns, ROUTE_TERRAINS.items()):
@@ -413,7 +515,7 @@ elif st.session_state.stage == 4:
             st.warning("두 항로에서 가장 가파른 곳을 비교해 볼까?")
 
 elif st.session_state.stage == 5:
-    st.header("작전 완료")
+    st.header("🎉 작전 완료")
     st.balloons()
     st.success(
         f"축하한다, {st.session_state.crew_name} 승무원! "
