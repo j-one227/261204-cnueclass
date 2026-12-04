@@ -243,6 +243,17 @@ def render_sonar_graph_editor():
     show_graph(student_heights, "네 그래프", "student_graph")
 
 
+@st.fragment
+def render_quiz_graph_choice():
+    st.radio(
+        "소리와 같은 모양의 그래프를 골라라",
+        list(QUIZ_GRAPHS),
+        format_func=lambda letter: f"그래프 {letter}",
+        horizontal=True,
+        key="quiz_answer",
+    )
+
+
 def play_sonar_button(label, heights, key):
     if st.button(label, key=key):
         st.audio(make_sonar_audio(heights), format="audio/wav")
@@ -501,13 +512,8 @@ elif st.session_state.stage == 1:
             show_graph(heights, f"그래프 {letter}", f"quiz_graph_{letter}")
 
     play_sonar_button("작전 소리 듣기", quiz_heights, "quiz_sonar_audio")
-    answer = st.radio(
-        "소리와 같은 모양의 그래프를 골라라",
-        list(QUIZ_GRAPHS),
-        format_func=lambda letter: f"그래프 {letter}",
-        horizontal=True,
-        key="quiz_answer",
-    )
+    render_quiz_graph_choice()
+    answer = st.session_state.quiz_answer
 
     if st.button("정답 확인", key="quiz_check"):
         if answer == quiz_letter:
