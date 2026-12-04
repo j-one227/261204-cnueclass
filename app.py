@@ -33,6 +33,7 @@ SAMPLE_RATE = 22050
 NOTE_SECONDS = 0.4
 POINTS = list(range(1, 9))
 FONT_FAMILY = "'Noto Sans KR', 'Malgun Gothic', sans-serif"
+PREVIOUS_STAGES = {1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5}
 
 
 def make_sonar_audio(heights):
@@ -232,7 +233,6 @@ def render_sonar_graph_editor():
                 f"{point}번 지점 높이 (m)",
                 min_value=0,
                 max_value=100,
-                value=0,
                 step=10,
                 key=f"student_height_{point}",
                 disabled=st.session_state.get("mission2_complete", False),
@@ -251,6 +251,9 @@ def render_quiz_graph_choice():
         format_func=lambda letter: f"그래프 {letter}",
         horizontal=True,
         key="quiz_answer",
+        on_change=lambda: st.session_state.update(
+            quiz_answer_draft=st.session_state.quiz_answer
+        ),
     )
 
 
@@ -310,6 +313,12 @@ def promote_after_mission(number):
 
 def restart_operation():
     st.session_state.clear()
+
+
+def go_to_previous_stage():
+    previous_stage = PREVIOUS_STAGES.get(st.session_state.stage)
+    if previous_stage is not None:
+        st.session_state.stage = previous_stage
 
 
 st.set_page_config(
@@ -432,7 +441,6 @@ st.markdown(
 
 st.session_state.setdefault("stage", 0)
 st.session_state.setdefault("crew_name", "")
-st.session_state.setdefault("crew_name_input", "")
 st.session_state.setdefault("completed_missions", [])
 st.session_state.setdefault("collected_terrains", {})
 st.session_state.setdefault("quiz_graph", random.choice(list(QUIZ_GRAPHS)))
@@ -470,6 +478,12 @@ with st.sidebar:
     st.write(f"성공한 작전 수: **{len(st.session_state.completed_missions)} / 4**")
     oxygen_gauge = st.empty()
     st.write(f"계급: **{st.session_state.rank_badge} {st.session_state.rank}**")
+    if st.session_state.stage in PREVIOUS_STAGES:
+        st.button(
+            "◀ 이전 단계로",
+            key="previous_stage",
+            on_click=go_to_previous_stage,
+        )
     st.button("처음부터 다시 하기", on_click=restart_operation)
 
 st.title("🌊 딥 소나 작전: 소리로 그리는 바닷속 지도")
@@ -481,7 +495,11 @@ if oxygen_reset_notice:
 
 if st.session_state.stage == 0:
     st.header("🚢 승선 화면")
-    st.text_input("승무원 이름을 적어라", key="crew_name_input")
+    st.text_input(
+        "승무원 이름을 적어라",
+        value=st.session_state.crew_name,
+        key="crew_name_input",
+    )
     show_notice("함장의 작전 브리핑: 미지의 해역을 통과할 안전한 항로를 찾아라!")
     st.subheader("작전 순서")
     st.markdown(
@@ -512,6 +530,8 @@ elif st.session_state.stage == 1:
             show_graph(heights, f"그래프 {letter}", f"quiz_graph_{letter}")
 
     play_sonar_button("작전 소리 듣기", quiz_heights, "quiz_sonar_audio")
+    if "quiz_answer" not in st.session_state and "quiz_answer_draft" in st.session_state:
+        st.session_state.quiz_answer = st.session_state.quiz_answer_draft
     render_quiz_graph_choice()
     answer = st.session_state.quiz_answer
 
@@ -527,7 +547,7 @@ elif st.session_state.stage == 1:
         else:
             lose_oxygen(
                 ["quiz_answer"],
-                ["mission1_complete"],
+                ["mission1_complete", "quiz_answer_draft"],
             )
             show_notice(
                 "소리가 어디서 높아지고 어디서 낮아지는지 다시 들어 볼까?",
@@ -553,6 +573,11 @@ elif st.session_state.stage == 2:
     )
 
     st.subheader("네가 그린 꺾은선그래프")
+    saved_student_heights = st.session_state.get("student_graph_heights", [0] * 8)
+    for point, saved_height in zip(POINTS, saved_student_heights):
+        widget_key = f"student_height_{point}"
+        if widget_key not in st.session_state:
+            st.session_state[widget_key] = saved_height
     render_sonar_graph_editor()
     student_heights = st.session_state.student_graph_heights
 
@@ -579,7 +604,7 @@ elif st.session_state.stage == 2:
             st.session_state.mission2_complete = False
             lose_oxygen(
                 [f"student_height_{point}" for point in POINTS],
-                ["mission2_complete"],
+                ["mission2_complete", "student_graph_heights"],
             )
             show_notice(f"{points_text} 지점의 눈금을 다시 읽어 볼까?", "warning")
         else:
@@ -623,12 +648,18 @@ elif st.session_state.stage == 3:
     }
 
     st.subheader("1. 가장 크게 변한 구간 찾기")
+    if (
+        "reef_segment_answer" not in st.session_state
+        and "reef_segment_answer_draft" in st.session_state
+    ):
+        st.session_state.reef_segment_answer = st.session_state.reef_segment_answer_draft
     reef_answer = st.radio(
         "높이 차이가 가장 큰 구간은 어디냐?",
         segment_labels,
         horizontal=True,
         key="reef_segment_answer",
     )
+    st.session_state.reef_segment_answer_draft = reef_answer
     selected_segment = segment_labels.index(reef_answer) + 1
     play_sonar_button(
         f"{reef_answer} 구간 소리 듣기",
@@ -643,7 +674,12 @@ elif st.session_state.stage == 3:
         elif selected_segment in highest_point_segment:
             lose_oxygen(
                 ["reef_segment_answer", "reef_midpoint_guess"],
-                ["reef_segment_complete", "reef_midpoint_complete"],
+                [
+                    "reef_segment_complete",
+                    "reef_midpoint_complete",
+                    "reef_segment_answer_draft",
+                    "reef_midpoint_guess_draft",
+                ],
             )
             show_notice(
                 "가장 높은 곳과 가장 많이 변한 곳은 같을까? 선이 가장 가파른 곳을 찾아봐!",
@@ -652,7 +688,12 @@ elif st.session_state.stage == 3:
         else:
             lose_oxygen(
                 ["reef_segment_answer", "reef_midpoint_guess"],
-                ["reef_segment_complete", "reef_midpoint_complete"],
+                [
+                    "reef_segment_complete",
+                    "reef_midpoint_complete",
+                    "reef_segment_answer_draft",
+                    "reef_midpoint_guess_draft",
+                ],
             )
             show_notice("이웃한 두 지점의 높이 차이를 다시 비교해 보자.", "warning")
 
@@ -670,15 +711,20 @@ elif st.session_state.stage == 3:
         "두 지점 높이의 가운데쯤을 예상해 보아라."
     )
     st.write(f"4번은 {REEF_TERRAIN[3]}m, 5번은 {REEF_TERRAIN[4]}m다.")
+    if (
+        "reef_midpoint_guess" not in st.session_state
+        and "reef_midpoint_guess_draft" in st.session_state
+    ):
+        st.session_state.reef_midpoint_guess = st.session_state.reef_midpoint_guess_draft
     predicted_height = st.number_input(
         "중간 지점의 높이 예상 (m)",
         min_value=0,
         max_value=100,
-        value=0,
         step=5,
         key="reef_midpoint_guess",
         disabled=st.session_state.get("reef_midpoint_complete", False),
     )
+    st.session_state.reef_midpoint_guess_draft = predicted_height
     if st.button("예상 높이 확인", key="reef_midpoint_check"):
         midpoint_height = (REEF_TERRAIN[3] + REEF_TERRAIN[4]) / 2
         if abs(predicted_height - midpoint_height) <= 5:
@@ -687,7 +733,12 @@ elif st.session_state.stage == 3:
         else:
             lose_oxygen(
                 ["reef_segment_answer", "reef_midpoint_guess"],
-                ["reef_segment_complete", "reef_midpoint_complete"],
+                [
+                    "reef_segment_complete",
+                    "reef_midpoint_complete",
+                    "reef_segment_answer_draft",
+                    "reef_midpoint_guess_draft",
+                ],
             )
             show_notice("두 높이의 가운데는 얼마쯤일까? 다시 계산해 보자.", "warning")
 
@@ -725,17 +776,26 @@ elif st.session_state.stage == 4:
             for left, right in zip(ROUTE_TERRAINS[route], ROUTE_TERRAINS[route][1:])
         ),
     )
+    if "route_answer" not in st.session_state and "route_answer_draft" in st.session_state:
+        st.session_state.route_answer = st.session_state.route_answer_draft
     selected_route = st.radio(
         "어느 항로가 더 안전하냐?",
         list(ROUTE_TERRAINS),
         horizontal=True,
         key="route_answer",
     )
+    st.session_state.route_answer_draft = selected_route
+    if (
+        "captain_report_input" not in st.session_state
+        and "captain_report_input_draft" in st.session_state
+    ):
+        st.session_state.captain_report_input = st.session_state.captain_report_input_draft
     report = st.text_area(
         "함장에게 이유도 함께 보고하라",
         key="captain_report_input",
         placeholder="예: 항로 B는 이웃한 지점 사이의 높이 변화가 더 작습니다.",
     )
+    st.session_state.captain_report_input_draft = report
 
     if st.button("함장에게 보고하기", type="primary", key="route_report"):
         if not report.strip():
@@ -752,7 +812,7 @@ elif st.session_state.stage == 4:
         else:
             lose_oxygen(
                 ["route_answer", "captain_report_input"],
-                [],
+                ["route_answer_draft", "captain_report_input_draft"],
             )
             show_notice("두 항로에서 가장 가파른 곳을 비교해 볼까?", "warning")
 
@@ -802,17 +862,21 @@ elif st.session_state.stage == 6:
     )
     custom_columns = st.columns(4)
     custom_heights = []
+    saved_custom_heights = st.session_state.get("custom_terrain_heights", [0] * 8)
     for index, point in enumerate(POINTS):
         with custom_columns[index % 4]:
+            widget_key = f"custom_terrain_height_{point}"
+            if widget_key not in st.session_state:
+                st.session_state[widget_key] = saved_custom_heights[index]
             height = st.number_input(
                 f"{point}번 지점 높이 (m)",
                 min_value=0,
                 max_value=100,
-                value=0,
                 step=10,
                 key=f"custom_terrain_height_{point}",
             )
         custom_heights.append(height)
+    st.session_state.custom_terrain_heights = custom_heights
 
     play_sonar_button("내 지형 소리 들려주기", custom_heights, "custom_terrain_audio")
     if st.button("그래프 공개", type="primary", key="reveal_custom_graph"):
