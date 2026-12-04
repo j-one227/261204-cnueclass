@@ -1,6 +1,7 @@
 import io
 import random
 import wave
+from html import escape
 
 import numpy as np
 import plotly.graph_objects as go
@@ -106,15 +107,24 @@ def make_graph(heights, title, highlight_segment=None, comparison=None):
         xaxis_title="지점",
         yaxis_title="지형 높이(m)",
         font={"family": FONT_FAMILY, "size": 14, "color": "#e6f4ff"},
+        title_font={"family": FONT_FAMILY, "size": 18, "color": "#e6f4ff"},
         paper_bgcolor="rgba(0, 0, 0, 0)",
         plot_bgcolor="rgba(5, 23, 45, 0.72)",
-        legend={"orientation": "h", "y": -0.25},
+        legend={
+            "orientation": "h",
+            "y": -0.25,
+            "font": {"family": FONT_FAMILY, "size": 13, "color": "#e6f4ff"},
+        },
         margin={"l": 25, "r": 20, "t": 55, "b": 65},
         height=460,
     )
     figure.update_xaxes(
         tickmode="array",
         tickvals=POINTS,
+        title_font={"family": FONT_FAMILY, "size": 15, "color": "#e6f4ff"},
+        tickfont={"family": FONT_FAMILY, "size": 13, "color": "#e6f4ff"},
+        color="#e6f4ff",
+        linecolor="rgba(190, 225, 245, 0.65)",
         gridcolor="rgba(150, 195, 220, 0.18)",
         zerolinecolor="rgba(150, 195, 220, 0.3)",
     )
@@ -122,6 +132,10 @@ def make_graph(heights, title, highlight_segment=None, comparison=None):
         range=[0, 100],
         dtick=10,
         ticksuffix=" m",
+        title_font={"family": FONT_FAMILY, "size": 15, "color": "#e6f4ff"},
+        tickfont={"family": FONT_FAMILY, "size": 13, "color": "#e6f4ff"},
+        color="#e6f4ff",
+        linecolor="rgba(190, 225, 245, 0.65)",
         gridcolor="rgba(150, 195, 220, 0.18)",
         zerolinecolor="rgba(150, 195, 220, 0.3)",
     )
@@ -141,6 +155,21 @@ def show_graph(heights, title, key, highlight_segment=None, comparison=None):
 def play_sonar_button(label, heights, key):
     if st.button(label, key=key):
         st.audio(make_sonar_audio(heights), format="audio/wav")
+
+
+def show_notice(message, kind="info"):
+    colors = {
+        "info": ("#d9f1fb", "#082238", "#67d9ff"),
+        "success": ("#dff6e8", "#123a25", "#64c987"),
+        "warning": ("#fff0cc", "#49320a", "#e7b84b"),
+    }
+    background, foreground, border = colors[kind]
+    st.markdown(
+        f'<div role="status" style="background:{background};color:{foreground};'
+        f'border-left:5px solid {border};border-radius:8px;padding:12px 16px;'
+        f'margin:8px 0;font-weight:600">{escape(message)}</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def finish_mission(number):
@@ -231,13 +260,36 @@ st.markdown(
     [data-baseweb="input"] > div,
     [data-baseweb="textarea"] > div,
     [data-baseweb="select"] > div {
-        background-color: #0a1d32;
-        border-color: rgba(103, 217, 255, 0.35);
+        background-color: #0a1d32 !important;
+        border-color: rgba(103, 217, 255, 0.35) !important;
+    }
+
+    [data-baseweb="input"] input,
+    [data-baseweb="textarea"] textarea,
+    [data-baseweb="select"] [role="combobox"] {
+        color: #e6f4ff !important;
+        -webkit-text-fill-color: #e6f4ff !important;
+        caret-color: #67d9ff;
+    }
+
+    .stButton > button[kind="primary"],
+    .stButton > button[kind="primary"] * {
+        color: #041522 !important;
     }
 
     [data-testid="stAlert"] {
-        background: rgba(14, 43, 68, 0.82);
-        border: 1px solid rgba(103, 217, 255, 0.22);
+        color: #e6f4ff !important;
+        background-color: #102b46 !important;
+        border: 1px solid rgba(103, 217, 255, 0.35);
+        opacity: 1 !important;
+    }
+
+    [data-testid="stAlert"] *,
+    [data-testid="stToast"] *,
+    [data-testid="stWidgetLabel"] *,
+    [data-testid="stCaptionContainer"] * {
+        color: #e6f4ff !important;
+        opacity: 1 !important;
     }
 
     [data-testid="stAudio"] {
@@ -250,8 +302,10 @@ st.markdown(
 
 st.session_state.setdefault("stage", 0)
 st.session_state.setdefault("crew_name", "")
+st.session_state.setdefault("crew_name_input", "")
 st.session_state.setdefault("completed_missions", [])
 st.session_state.setdefault("quiz_graph", random.choice(list(QUIZ_GRAPHS)))
+st.session_state.setdefault("custom_graph_snapshot", None)
 
 stage_names = {
     0: "🚢 승선 준비",
@@ -260,6 +314,7 @@ stage_names = {
     3: "🛟 작전 3: 암초 찾기",
     4: "🧭 작전 4: 항로 결정",
     5: "🎉 작전 완료",
+    6: "🎧 나만의 해저 지형 만들기",
 }
 
 with st.sidebar:
@@ -273,8 +328,8 @@ st.title("🌊 딥 소나 작전: 소리로 그리는 바닷속 지도")
 
 if st.session_state.stage == 0:
     st.header("🚢 승선 화면")
-    st.text_input("승무원 이름을 적어라", key="crew_name")
-    st.info("함장의 작전 브리핑: 미지의 해역을 통과할 안전한 항로를 찾아라!")
+    st.text_input("승무원 이름을 적어라", key="crew_name_input")
+    show_notice("함장의 작전 브리핑: 미지의 해역을 통과할 안전한 항로를 찾아라!")
     st.subheader("작전 순서")
     st.markdown(
         """
@@ -285,11 +340,12 @@ if st.session_state.stage == 0:
         """
     )
     if st.button("작전 시작", type="primary"):
-        if st.session_state.crew_name.strip():
+        if st.session_state.crew_name_input.strip():
+            st.session_state.crew_name = st.session_state.crew_name_input.strip()
             st.session_state.stage = 1
             st.rerun()
         else:
-            st.warning("승무원 이름부터 적어라!")
+            show_notice("승무원 이름부터 적어라!", "warning")
 
 elif st.session_state.stage == 1:
     st.header("🔊 작전 1: 음파 소리 훈련")
@@ -313,11 +369,14 @@ elif st.session_state.stage == 1:
 
     if st.button("정답 확인", key="quiz_check"):
         if answer == quiz_letter:
-            st.success("정답이다! 소리의 높낮이를 잘 들었구나.")
+            show_notice("정답이다! 소리의 높낮이를 잘 들었구나.", "success")
             finish_mission(1)
             st.session_state.mission1_complete = True
         else:
-            st.warning("소리가 어디서 높아지고 어디서 낮아지는지 다시 들어 볼까?")
+            show_notice(
+                "소리가 어디서 높아지고 어디서 낮아지는지 다시 들어 볼까?",
+                "warning",
+            )
 
     if st.session_state.get("mission1_complete"):
         st.button(
@@ -375,12 +434,12 @@ elif st.session_state.stage == 2:
         ]
         if wrong_points:
             points_text = ", ".join(f"{point}번" for point in wrong_points)
-            st.warning(f"{points_text} 지점의 눈금을 다시 읽어 볼까?")
+            show_notice(f"{points_text} 지점의 눈금을 다시 읽어 볼까?", "warning")
             st.session_state.mission2_complete = False
         else:
             st.session_state.mission2_complete = True
             finish_mission(2)
-            st.success("모두 맞았다! 네 그래프와 실제 지형이 딱 맞는구나.")
+            show_notice("모두 맞았다! 네 그래프와 실제 지형이 딱 맞는구나.", "success")
 
     if st.session_state.get("mission2_complete"):
         show_graph(
@@ -420,15 +479,24 @@ elif st.session_state.stage == 3:
         horizontal=True,
         key="reef_segment_answer",
     )
+    selected_segment = segment_labels.index(reef_answer) + 1
+    play_sonar_button(
+        f"{reef_answer} 구간 소리 듣기",
+        REEF_TERRAIN[selected_segment - 1 : selected_segment + 1],
+        "reef_selected_segment_audio",
+    )
+
     if st.button("구간 확인", key="reef_segment_check"):
-        selected_segment = segment_labels.index(reef_answer) + 1
         if selected_segment == steepest_segment:
             st.session_state.reef_segment_complete = True
-            st.success("잘 찾았다! 여기가 가장 가파른 구간이다.")
+            show_notice("잘 찾았다! 여기가 가장 가파른 구간이다.", "success")
         elif selected_segment in highest_point_segment:
-            st.warning("가장 높은 곳과 가장 많이 변한 곳은 같을까? 선이 가장 가파른 곳을 찾아봐!")
+            show_notice(
+                "가장 높은 곳과 가장 많이 변한 곳은 같을까? 선이 가장 가파른 곳을 찾아봐!",
+                "warning",
+            )
         else:
-            st.warning("이웃한 두 지점의 높이 차이를 다시 비교해 보자.")
+            show_notice("이웃한 두 지점의 높이 차이를 다시 비교해 보자.", "warning")
 
     if st.session_state.get("reef_segment_complete"):
         show_graph(
@@ -457,9 +525,9 @@ elif st.session_state.stage == 3:
         midpoint_height = (REEF_TERRAIN[3] + REEF_TERRAIN[4]) / 2
         if abs(predicted_height - midpoint_height) <= 5:
             st.session_state.reef_midpoint_complete = True
-            st.success("좋은 예상이다! 가운데 높이에 가까워.")
+            show_notice("좋은 예상이다! 가운데 높이에 가까워.", "success")
         else:
-            st.warning("두 높이의 가운데는 얼마쯤일까? 다시 계산해 보자.")
+            show_notice("두 높이의 가운데는 얼마쯤일까? 다시 계산해 보자.", "warning")
 
     if (
         st.session_state.get("reef_segment_complete")
@@ -505,21 +573,59 @@ elif st.session_state.stage == 4:
 
     if st.button("함장에게 보고하기", type="primary", key="route_report"):
         if not report.strip():
-            st.warning("어느 항로가 왜 안전한지 보고 내용을 적어라.")
+            show_notice("어느 항로가 왜 안전한지 보고 내용을 적어라.", "warning")
         elif selected_route == safest_route:
             st.session_state.captain_report = report.strip()
             finish_mission(4)
             st.session_state.stage = 5
             st.rerun()
         else:
-            st.warning("두 항로에서 가장 가파른 곳을 비교해 볼까?")
+            show_notice("두 항로에서 가장 가파른 곳을 비교해 볼까?", "warning")
 
 elif st.session_state.stage == 5:
     st.header("🎉 작전 완료")
     st.balloons()
-    st.success(
+    show_notice(
         f"축하한다, {st.session_state.crew_name} 승무원! "
-        "안전한 항로를 찾아 바닷속 지도를 완성했다."
+        "안전한 항로를 찾아 바닷속 지도를 완성했다.",
+        "success",
     )
     st.subheader("함장에게 보낸 보고")
     st.write(st.session_state.get("captain_report", "보고 내용이 없네."))
+    st.subheader("다음 메뉴")
+    st.write("네가 만든 해저 지형의 소리를 친구에게 들려주고 모양을 맞혀 보게 하자.")
+    if st.button("나만의 해저 지형 만들기", type="primary", key="to_custom_terrain"):
+        st.session_state.stage = 6
+        st.rerun()
+
+elif st.session_state.stage == 6:
+    st.header("🎧 나만의 해저 지형 만들기")
+    st.write(
+        "8개 지점의 높이를 정하고 먼저 소리를 들려줘라. "
+        "친구가 모양을 맞히면 그래프를 공개하자!"
+    )
+    custom_columns = st.columns(4)
+    custom_heights = []
+    for index, point in enumerate(POINTS):
+        with custom_columns[index % 4]:
+            height = st.number_input(
+                f"{point}번 지점 높이 (m)",
+                min_value=0,
+                max_value=100,
+                value=0,
+                step=10,
+                key=f"custom_terrain_height_{point}",
+            )
+        custom_heights.append(height)
+
+    play_sonar_button("내 지형 소리 들려주기", custom_heights, "custom_terrain_audio")
+    if st.button("그래프 공개", type="primary", key="reveal_custom_graph"):
+        st.session_state.custom_graph_snapshot = custom_heights.copy()
+
+    if st.session_state.custom_graph_snapshot == custom_heights:
+        show_graph(custom_heights, "나만의 해저 지형", "custom_terrain_graph")
+    elif st.session_state.custom_graph_snapshot is not None:
+        show_notice(
+            "높이가 바뀌었네. 친구가 다시 맞히면 그래프를 공개하자!",
+            "info",
+        )
