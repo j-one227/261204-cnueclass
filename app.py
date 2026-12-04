@@ -1,0 +1,423 @@
+import io
+import random
+import wave
+
+import numpy as np
+import plotly.graph_objects as go
+import streamlit as st
+
+
+TERRAINS = {
+    "꾸준히 올라가는 지형": [10, 20, 30, 40, 50, 60, 70, 80],
+    "솟았다가 내려가는 지형": [20, 40, 60, 90, 70, 50, 30, 10],
+    "평평하다가 갑자기 솟는 지형": [20, 20, 20, 20, 70, 70, 70, 70],
+    "들쭉날쭉한 지형": [30, 70, 20, 80, 30, 90, 40, 60],
+}
+
+QUIZ_GRAPHS = {
+    "A": TERRAINS["꾸준히 올라가는 지형"],
+    "B": TERRAINS["솟았다가 내려가는 지형"],
+    "C": TERRAINS["평평하다가 갑자기 솟는 지형"],
+    "D": TERRAINS["들쭉날쭉한 지형"],
+}
+
+SONAR_TERRAIN = [10, 20, 40, 30, 50, 70, 60, 90]
+REEF_TERRAIN = [20, 30, 40, 90, 50, 40, 30, 20]
+ROUTE_TERRAINS = {
+    "항로 A": [10, 30, 50, 80, 70, 40, 30, 10],
+    "항로 B": [10, 20, 30, 40, 50, 60, 70, 80],
+}
+
+SAMPLE_RATE = 22050
+NOTE_SECONDS = 0.4
+POINTS = list(range(1, 9))
+FONT_FAMILY = "'Noto Sans KR', 'Malgun Gothic', sans-serif"
+
+
+def make_sonar_audio(heights):
+    """높이 자료를 0.4초씩 이어지는 음으로 바꾸어 WAV 바이트를 만든다."""
+    note_samples = int(SAMPLE_RATE * NOTE_SECONDS)
+    fade_samples = int(SAMPLE_RATE * 0.01)
+    audio_parts = []
+
+    for height in heights:
+        frequency = 220 + (height / 100) * (880 - 220)
+        times = np.arange(note_samples) / SAMPLE_RATE
+        envelope = np.ones(note_samples)
+        envelope[:fade_samples] = np.linspace(0, 1, fade_samples)
+        envelope[-fade_samples:] = np.linspace(1, 0, fade_samples)
+        note = 0.35 * np.sin(2 * np.pi * frequency * times) * envelope
+        audio_parts.append(note)
+
+    samples = np.concatenate(audio_parts)
+    pcm_samples = np.asarray(samples * 32767, dtype=np.int16)
+    audio_buffer = io.BytesIO()
+
+    with wave.open(audio_buffer, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(SAMPLE_RATE)
+        wav_file.writeframes(pcm_samples.tobytes())
+
+    return audio_buffer.getvalue()
+
+
+def make_graph(heights, title, highlight_segment=None, comparison=None):
+    """Plotly로 지점별 높이를 꺾은선그래프로 그린다."""
+    figure = go.Figure()
+    figure.add_trace(
+        go.Scatter(
+            x=POINTS,
+            y=heights,
+            mode="lines+markers",
+            name=title,
+            line={"color": "#1677b8", "width": 3},
+            marker={"size": 9},
+        )
+    )
+
+    if comparison is not None:
+        figure.add_trace(
+            go.Scatter(
+                x=POINTS,
+                y=comparison,
+                mode="lines+markers",
+                name="실제 지형",
+                line={"color": "#f28e2b", "width": 3, "dash": "dash"},
+                marker={"size": 8},
+            )
+        )
+
+    if highlight_segment is not None:
+        first_point = highlight_segment
+        figure.add_trace(
+            go.Scatter(
+                x=[first_point, first_point + 1],
+                y=[heights[first_point - 1], heights[first_point]],
+                mode="lines+markers",
+                name="가장 크게 변한 구간",
+                line={"color": "red", "width": 6},
+                marker={"color": "red", "size": 11},
+            )
+        )
+
+    figure.update_layout(
+        title=title,
+        xaxis_title="지점",
+        yaxis_title="높이 (m)",
+        font={"family": FONT_FAMILY, "size": 14},
+        legend={"orientation": "h", "y": -0.25},
+        margin={"l": 25, "r": 20, "t": 55, "b": 65},
+        height=330,
+    )
+    figure.update_xaxes(tickmode="array", tickvals=POINTS)
+    figure.update_yaxes(range=[0, 100], dtick=10, ticksuffix=" m")
+    return figure
+
+
+def show_graph(heights, title, key, highlight_segment=None, comparison=None):
+    figure = make_graph(
+        heights,
+        title,
+        highlight_segment=highlight_segment,
+        comparison=comparison,
+    )
+    st.plotly_chart(figure, width="stretch", key=key)
+
+
+def play_sonar_button(label, heights, key):
+    if st.button(label, key=key):
+        st.audio(make_sonar_audio(heights), format="audio/wav")
+
+
+def finish_mission(number):
+    completed = st.session_state.completed_missions
+    if number not in completed:
+        completed.append(number)
+
+
+def restart_operation():
+    st.session_state.clear()
+
+
+st.set_page_config(
+    page_title="딥 소나 작전",
+    page_icon="🌊",
+    layout="wide",
+)
+
+st.session_state.setdefault("stage", 0)
+st.session_state.setdefault("crew_name", "")
+st.session_state.setdefault("completed_missions", [])
+st.session_state.setdefault("quiz_graph", random.choice(list(QUIZ_GRAPHS)))
+
+stage_names = {
+    0: "승선 준비",
+    1: "작전 1: 음파 소리 훈련",
+    2: "작전 2: 해저 지형 탐지",
+    3: "작전 3: 암초 찾기",
+    4: "작전 4: 항로 결정",
+    5: "작전 완료",
+}
+
+with st.sidebar:
+    st.header("잠수함 상황판")
+    st.write(f"승무원: **{st.session_state.crew_name or '아직 이름을 안 적었네'}**")
+    st.write(f"현재 단계: **{stage_names[st.session_state.stage]}**")
+    st.write(f"성공한 작전 수: **{len(st.session_state.completed_missions)} / 4**")
+    st.button("처음부터 다시 하기", on_click=restart_operation)
+
+st.title("딥 소나 작전: 소리로 그리는 바닷속 지도")
+
+if st.session_state.stage == 0:
+    st.header("승선 화면")
+    st.text_input("승무원 이름을 적어라", key="crew_name")
+    st.info("함장의 작전 브리핑: 미지의 해역을 통과할 안전한 항로를 찾아라!")
+    st.subheader("작전 순서")
+    st.markdown(
+        """
+        1. **음파 소리 훈련**: 소리를 듣고 그래프 모양을 찾아라.
+        2. **해저 지형 탐지**: 높이를 읽고 꺾은선그래프를 그려라.
+        3. **암초 찾기**: 가장 가파른 곳과 숨은 높이를 찾아라.
+        4. **항로 결정**: 더 안전한 길을 골라 함장에게 보고하라.
+        """
+    )
+    if st.button("작전 시작", type="primary"):
+        if st.session_state.crew_name.strip():
+            st.session_state.stage = 1
+            st.rerun()
+        else:
+            st.warning("승무원 이름부터 적어라!")
+
+elif st.session_state.stage == 1:
+    st.header("작전 1: 음파 소리 훈련")
+    st.write("잠망경은 닫아 두고 소리만 들어라. 어떤 그래프의 모양일까?")
+    quiz_letter = st.session_state.quiz_graph
+    quiz_heights = QUIZ_GRAPHS[quiz_letter]
+
+    graph_columns = st.columns(4)
+    for column, (letter, heights) in zip(graph_columns, QUIZ_GRAPHS.items()):
+        with column:
+            show_graph(heights, f"그래프 {letter}", f"quiz_graph_{letter}")
+
+    play_sonar_button("작전 소리 듣기", quiz_heights, "quiz_sonar_audio")
+    answer = st.radio(
+        "소리와 같은 모양의 그래프를 골라라",
+        list(QUIZ_GRAPHS),
+        format_func=lambda letter: f"그래프 {letter}",
+        horizontal=True,
+        key="quiz_answer",
+    )
+
+    if st.button("정답 확인", key="quiz_check"):
+        if answer == quiz_letter:
+            st.success("정답이다! 소리의 높낮이를 잘 들었구나.")
+            finish_mission(1)
+            st.session_state.mission1_complete = True
+        else:
+            st.warning("소리가 어디서 높아지고 어디서 낮아지는지 다시 들어 볼까?")
+
+    if st.session_state.get("mission1_complete"):
+        st.button(
+            "다음 작전으로",
+            key="to_mission2",
+            type="primary",
+            on_click=lambda: st.session_state.update(stage=2),
+        )
+
+elif st.session_state.stage == 2:
+    st.header("작전 2: 해저 지형 탐지")
+    st.write("탐지 자료를 보고 지점마다 높이를 그래프로 옮겨라.")
+    st.table(
+        {
+            "지점": [f"{point}번" for point in POINTS],
+            "높이 (m)": [f"{height} m" for height in SONAR_TERRAIN],
+        }
+    )
+
+    st.subheader("네가 그린 꺾은선그래프")
+    input_columns = st.columns(4)
+    student_heights = []
+    for index, point in enumerate(POINTS):
+        with input_columns[index % 4]:
+            height = st.number_input(
+                f"{point}번 지점 높이 (m)",
+                min_value=0,
+                max_value=100,
+                value=0,
+                step=10,
+                key=f"student_height_{point}",
+                disabled=st.session_state.get("mission2_complete", False),
+            )
+        student_heights.append(height)
+
+    show_graph(student_heights, "네 그래프", "student_graph")
+
+    audio_columns = st.columns(2)
+    with audio_columns[0]:
+        play_sonar_button(
+            "내 그래프 소리로 듣기", student_heights, "student_graph_audio"
+        )
+    with audio_columns[1]:
+        play_sonar_button(
+            "실제 음파 소리 듣기", SONAR_TERRAIN, "actual_sonar_audio"
+        )
+
+    if st.button("확인하기", type="primary", key="sonar_check"):
+        wrong_points = [
+            str(point)
+            for point, student_height, actual_height in zip(
+                POINTS, student_heights, SONAR_TERRAIN
+            )
+            if student_height != actual_height
+        ]
+        if wrong_points:
+            points_text = ", ".join(f"{point}번" for point in wrong_points)
+            st.warning(f"{points_text} 지점의 눈금을 다시 읽어 볼까?")
+            st.session_state.mission2_complete = False
+        else:
+            st.session_state.mission2_complete = True
+            finish_mission(2)
+            st.success("모두 맞았다! 네 그래프와 실제 지형이 딱 맞는구나.")
+
+    if st.session_state.get("mission2_complete"):
+        show_graph(
+            student_heights,
+            "네 그래프와 실제 지형 비교",
+            "sonar_comparison",
+            comparison=SONAR_TERRAIN,
+        )
+        st.button(
+            "다음 작전으로",
+            key="to_mission3",
+            type="primary",
+            on_click=lambda: st.session_state.update(stage=3),
+        )
+
+elif st.session_state.stage == 3:
+    st.header("작전 3: 암초 찾기")
+    st.write("선이 가장 가파르게 변한 곳을 찾아라. 가장 높은 곳과는 다를 수도 있다!")
+    show_graph(REEF_TERRAIN, "새 해저 지형", "reef_graph")
+
+    segment_labels = [f"{point}→{point + 1}번" for point in range(1, 8)]
+    changes = [
+        abs(REEF_TERRAIN[index] - REEF_TERRAIN[index - 1])
+        for index in range(1, len(REEF_TERRAIN))
+    ]
+    steepest_segment = int(np.argmax(changes)) + 1
+    highest_point = int(np.argmax(REEF_TERRAIN)) + 1
+    highest_point_segment = {
+        highest_point - 1,
+        highest_point,
+    }
+
+    st.subheader("1. 가장 크게 변한 구간 찾기")
+    reef_answer = st.radio(
+        "높이 차이가 가장 큰 구간은 어디냐?",
+        segment_labels,
+        horizontal=True,
+        key="reef_segment_answer",
+    )
+    if st.button("구간 확인", key="reef_segment_check"):
+        selected_segment = segment_labels.index(reef_answer) + 1
+        if selected_segment == steepest_segment:
+            st.session_state.reef_segment_complete = True
+            st.success("잘 찾았다! 여기가 가장 가파른 구간이다.")
+        elif selected_segment in highest_point_segment:
+            st.warning("가장 높은 곳과 가장 많이 변한 곳은 같을까? 선이 가장 가파른 곳을 찾아봐!")
+        else:
+            st.warning("이웃한 두 지점의 높이 차이를 다시 비교해 보자.")
+
+    if st.session_state.get("reef_segment_complete"):
+        show_graph(
+            REEF_TERRAIN,
+            "암초가 있는 구간",
+            "reef_highlight",
+            highlight_segment=steepest_segment,
+        )
+
+    st.subheader("2. 고장 난 탐지기 대신 높이 예상하기")
+    st.write(
+        "탐지기가 4번과 5번 사이의 중간 지점을 읽지 못했네. "
+        "두 지점 높이의 가운데쯤을 예상해 보아라."
+    )
+    st.write(f"4번은 {REEF_TERRAIN[3]}m, 5번은 {REEF_TERRAIN[4]}m다.")
+    predicted_height = st.number_input(
+        "중간 지점의 높이 예상 (m)",
+        min_value=0,
+        max_value=100,
+        value=0,
+        step=5,
+        key="reef_midpoint_guess",
+        disabled=st.session_state.get("reef_midpoint_complete", False),
+    )
+    if st.button("예상 높이 확인", key="reef_midpoint_check"):
+        midpoint_height = (REEF_TERRAIN[3] + REEF_TERRAIN[4]) / 2
+        if abs(predicted_height - midpoint_height) <= 5:
+            st.session_state.reef_midpoint_complete = True
+            st.success("좋은 예상이다! 가운데 높이에 가까워.")
+        else:
+            st.warning("두 높이의 가운데는 얼마쯤일까? 다시 계산해 보자.")
+
+    if (
+        st.session_state.get("reef_segment_complete")
+        and st.session_state.get("reef_midpoint_complete")
+    ):
+        finish_mission(3)
+        st.button(
+            "다음 작전으로",
+            key="to_mission4",
+            type="primary",
+            on_click=lambda: st.session_state.update(stage=4),
+        )
+
+elif st.session_state.stage == 4:
+    st.header("작전 4: 항로 결정")
+    st.write("가장 가파른 구간의 높이 변화가 더 작은 항로가 안전하다.")
+    route_columns = st.columns(2)
+    for column, (route_name, heights) in zip(route_columns, ROUTE_TERRAINS.items()):
+        with column:
+            show_graph(heights, route_name, f"{route_name}_graph")
+            play_sonar_button(
+                f"{route_name} 소리 듣기", heights, f"{route_name}_audio"
+            )
+
+    safest_route = min(
+        ROUTE_TERRAINS,
+        key=lambda route: max(
+            abs(right - left)
+            for left, right in zip(ROUTE_TERRAINS[route], ROUTE_TERRAINS[route][1:])
+        ),
+    )
+    selected_route = st.radio(
+        "어느 항로가 더 안전하냐?",
+        list(ROUTE_TERRAINS),
+        horizontal=True,
+        key="route_answer",
+    )
+    report = st.text_area(
+        "함장에게 이유도 함께 보고하라",
+        key="captain_report_input",
+        placeholder="예: 항로 B는 이웃한 지점 사이의 높이 변화가 더 작습니다.",
+    )
+
+    if st.button("함장에게 보고하기", type="primary", key="route_report"):
+        if not report.strip():
+            st.warning("어느 항로가 왜 안전한지 보고 내용을 적어라.")
+        elif selected_route == safest_route:
+            st.session_state.captain_report = report.strip()
+            finish_mission(4)
+            st.session_state.stage = 5
+            st.rerun()
+        else:
+            st.warning("두 항로에서 가장 가파른 곳을 비교해 볼까?")
+
+elif st.session_state.stage == 5:
+    st.header("작전 완료")
+    st.balloons()
+    st.success(
+        f"축하한다, {st.session_state.crew_name} 승무원! "
+        "안전한 항로를 찾아 바닷속 지도를 완성했다."
+    )
+    st.subheader("함장에게 보낸 보고")
+    st.write(st.session_state.get("captain_report", "보고 내용이 없네."))
