@@ -172,15 +172,17 @@ def show_notice(message, kind="info"):
     )
 
 
-def lose_oxygen(message, widget_keys, progress_keys):
+def lose_oxygen(feedback_message, widget_keys, progress_keys):
     st.session_state.oxygen = max(0, st.session_state.oxygen - 1)
     if st.session_state.oxygen == 0:
         st.session_state.pending_oxygen_reset = {
-            "message": message,
+            "message": "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
             "widget_keys": widget_keys,
             "progress_keys": progress_keys,
         }
-        st.rerun()
+    else:
+        st.session_state.oxygen_feedback = feedback_message
+    st.rerun()
 
 
 def finish_mission(number):
@@ -341,6 +343,7 @@ st.session_state.setdefault("rank_badge", "🪖")
 
 oxygen_reset_notice = None
 pending_oxygen_reset = st.session_state.pop("pending_oxygen_reset", None)
+oxygen_feedback = st.session_state.pop("oxygen_feedback", None)
 if pending_oxygen_reset is not None:
     for key in pending_oxygen_reset["widget_keys"]:
         st.session_state.pop(key, None)
@@ -375,6 +378,8 @@ if oxygen_reset_notice:
         f"{oxygen_reset_notice} 작전을 처음부터 다시 시작한다.",
         "warning",
     )
+elif oxygen_feedback:
+    show_notice(oxygen_feedback, "warning")
 
 if st.session_state.stage == 0:
     st.header("🚢 승선 화면")
@@ -427,13 +432,9 @@ elif st.session_state.stage == 1:
                 show_notice(promotion, "success")
         else:
             lose_oxygen(
-                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                "소리가 어디서 높아지고 어디서 낮아지는지 다시 들어 볼까?",
                 ["quiz_answer"],
                 ["mission1_complete"],
-            )
-            show_notice(
-                "소리가 어디서 높아지고 어디서 낮아지는지 다시 들어 볼까?",
-                "warning",
             )
 
     if st.session_state.get("mission1_complete"):
@@ -492,13 +493,12 @@ elif st.session_state.stage == 2:
         ]
         if wrong_points:
             points_text = ", ".join(f"{point}번" for point in wrong_points)
+            st.session_state.mission2_complete = False
             lose_oxygen(
-                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                f"{points_text} 지점의 눈금을 다시 읽어 볼까?",
                 [f"student_height_{point}" for point in POINTS],
                 ["mission2_complete"],
             )
-            show_notice(f"{points_text} 지점의 눈금을 다시 읽어 볼까?", "warning")
-            st.session_state.mission2_complete = False
         else:
             st.session_state.mission2_complete = True
             finish_mission(2)
@@ -558,21 +558,16 @@ elif st.session_state.stage == 3:
             show_notice("잘 찾았다! 여기가 가장 가파른 구간이다.", "success")
         elif selected_segment in highest_point_segment:
             lose_oxygen(
-                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                "가장 높은 곳과 가장 많이 변한 곳은 같을까? 선이 가장 가파른 곳을 찾아봐!",
                 ["reef_segment_answer", "reef_midpoint_guess"],
                 ["reef_segment_complete", "reef_midpoint_complete"],
-            )
-            show_notice(
-                "가장 높은 곳과 가장 많이 변한 곳은 같을까? 선이 가장 가파른 곳을 찾아봐!",
-                "warning",
             )
         else:
             lose_oxygen(
-                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                "이웃한 두 지점의 높이 차이를 다시 비교해 보자.",
                 ["reef_segment_answer", "reef_midpoint_guess"],
                 ["reef_segment_complete", "reef_midpoint_complete"],
             )
-            show_notice("이웃한 두 지점의 높이 차이를 다시 비교해 보자.", "warning")
 
     if st.session_state.get("reef_segment_complete"):
         show_graph(
@@ -604,11 +599,10 @@ elif st.session_state.stage == 3:
             show_notice("좋은 예상이다! 가운데 높이에 가까워.", "success")
         else:
             lose_oxygen(
-                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                "두 높이의 가운데는 얼마쯤일까? 다시 계산해 보자.",
                 ["reef_segment_answer", "reef_midpoint_guess"],
                 ["reef_segment_complete", "reef_midpoint_complete"],
             )
-            show_notice("두 높이의 가운데는 얼마쯤일까? 다시 계산해 보자.", "warning")
 
     if (
         st.session_state.get("reef_segment_complete")
@@ -666,11 +660,10 @@ elif st.session_state.stage == 4:
             st.rerun()
         else:
             lose_oxygen(
-                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                "두 항로에서 가장 가파른 곳을 비교해 볼까?",
                 ["route_answer", "captain_report_input"],
                 [],
             )
-            show_notice("두 항로에서 가장 가파른 곳을 비교해 볼까?", "warning")
 
 elif st.session_state.stage == 5:
     st.header("🎉 작전 완료")
