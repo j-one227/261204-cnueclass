@@ -172,10 +172,38 @@ def show_notice(message, kind="info"):
     )
 
 
+def lose_oxygen(message, widget_keys, progress_keys):
+    st.session_state.oxygen = max(0, st.session_state.oxygen - 1)
+    if st.session_state.oxygen == 0:
+        st.session_state.pending_oxygen_reset = {
+            "message": message,
+            "widget_keys": widget_keys,
+            "progress_keys": progress_keys,
+        }
+        st.rerun()
+
+
 def finish_mission(number):
     completed = st.session_state.completed_missions
     if number not in completed:
         completed.append(number)
+
+
+def promote_after_mission(number):
+    promotions = {
+        1: ("음파 탐지병", "🔊"),
+        2: ("탐지 반장", "📡"),
+        3: ("부함장", "⚓"),
+        4: ("함장", "👑"),
+    }
+    if number <= st.session_state.rank_level:
+        return None
+
+    rank, badge = promotions[number]
+    st.session_state.rank_level = number
+    st.session_state.rank = rank
+    st.session_state.rank_badge = badge
+    return f"축하한다! {badge} {rank}으로 승진했다!"
 
 
 def restart_operation():
@@ -306,6 +334,20 @@ st.session_state.setdefault("crew_name_input", "")
 st.session_state.setdefault("completed_missions", [])
 st.session_state.setdefault("quiz_graph", random.choice(list(QUIZ_GRAPHS)))
 st.session_state.setdefault("custom_graph_snapshot", None)
+st.session_state.setdefault("oxygen", 5)
+st.session_state.setdefault("rank_level", 0)
+st.session_state.setdefault("rank", "훈련병")
+st.session_state.setdefault("rank_badge", "🪖")
+
+oxygen_reset_notice = None
+pending_oxygen_reset = st.session_state.pop("pending_oxygen_reset", None)
+if pending_oxygen_reset is not None:
+    for key in pending_oxygen_reset["widget_keys"]:
+        st.session_state.pop(key, None)
+    for key in pending_oxygen_reset["progress_keys"]:
+        st.session_state.pop(key, None)
+    st.session_state.oxygen = 5
+    oxygen_reset_notice = pending_oxygen_reset["message"]
 
 stage_names = {
     0: "🚢 승선 준비",
@@ -322,9 +364,17 @@ with st.sidebar:
     st.write(f"승무원: **{st.session_state.crew_name or '아직 이름을 안 적었네'}**")
     st.write(f"현재 단계: **{stage_names[st.session_state.stage]}**")
     st.write(f"성공한 작전 수: **{len(st.session_state.completed_missions)} / 4**")
+    oxygen_icons = "🫧" * st.session_state.oxygen + "◯" * (5 - st.session_state.oxygen)
+    st.write(f"산소 게이지: {oxygen_icons} ({st.session_state.oxygen}/5)")
+    st.write(f"계급: **{st.session_state.rank_badge} {st.session_state.rank}**")
     st.button("처음부터 다시 하기", on_click=restart_operation)
 
 st.title("🌊 딥 소나 작전: 소리로 그리는 바닷속 지도")
+if oxygen_reset_notice:
+    show_notice(
+        f"{oxygen_reset_notice} 작전을 처음부터 다시 시작한다.",
+        "warning",
+    )
 
 if st.session_state.stage == 0:
     st.header("🚢 승선 화면")
@@ -372,7 +422,15 @@ elif st.session_state.stage == 1:
             show_notice("정답이다! 소리의 높낮이를 잘 들었구나.", "success")
             finish_mission(1)
             st.session_state.mission1_complete = True
+            promotion = promote_after_mission(1)
+            if promotion:
+                show_notice(promotion, "success")
         else:
+            lose_oxygen(
+                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                ["quiz_answer"],
+                ["mission1_complete"],
+            )
             show_notice(
                 "소리가 어디서 높아지고 어디서 낮아지는지 다시 들어 볼까?",
                 "warning",
@@ -434,12 +492,20 @@ elif st.session_state.stage == 2:
         ]
         if wrong_points:
             points_text = ", ".join(f"{point}번" for point in wrong_points)
+            lose_oxygen(
+                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                [f"student_height_{point}" for point in POINTS],
+                ["mission2_complete"],
+            )
             show_notice(f"{points_text} 지점의 눈금을 다시 읽어 볼까?", "warning")
             st.session_state.mission2_complete = False
         else:
             st.session_state.mission2_complete = True
             finish_mission(2)
             show_notice("모두 맞았다! 네 그래프와 실제 지형이 딱 맞는구나.", "success")
+            promotion = promote_after_mission(2)
+            if promotion:
+                show_notice(promotion, "success")
 
     if st.session_state.get("mission2_complete"):
         show_graph(
@@ -491,11 +557,21 @@ elif st.session_state.stage == 3:
             st.session_state.reef_segment_complete = True
             show_notice("잘 찾았다! 여기가 가장 가파른 구간이다.", "success")
         elif selected_segment in highest_point_segment:
+            lose_oxygen(
+                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                ["reef_segment_answer", "reef_midpoint_guess"],
+                ["reef_segment_complete", "reef_midpoint_complete"],
+            )
             show_notice(
                 "가장 높은 곳과 가장 많이 변한 곳은 같을까? 선이 가장 가파른 곳을 찾아봐!",
                 "warning",
             )
         else:
+            lose_oxygen(
+                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                ["reef_segment_answer", "reef_midpoint_guess"],
+                ["reef_segment_complete", "reef_midpoint_complete"],
+            )
             show_notice("이웃한 두 지점의 높이 차이를 다시 비교해 보자.", "warning")
 
     if st.session_state.get("reef_segment_complete"):
@@ -527,6 +603,11 @@ elif st.session_state.stage == 3:
             st.session_state.reef_midpoint_complete = True
             show_notice("좋은 예상이다! 가운데 높이에 가까워.", "success")
         else:
+            lose_oxygen(
+                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                ["reef_segment_answer", "reef_midpoint_guess"],
+                ["reef_segment_complete", "reef_midpoint_complete"],
+            )
             show_notice("두 높이의 가운데는 얼마쯤일까? 다시 계산해 보자.", "warning")
 
     if (
@@ -534,6 +615,9 @@ elif st.session_state.stage == 3:
         and st.session_state.get("reef_midpoint_complete")
     ):
         finish_mission(3)
+        promotion = promote_after_mission(3)
+        if promotion:
+            show_notice(promotion, "success")
         st.button(
             "다음 작전으로",
             key="to_mission4",
@@ -577,14 +661,23 @@ elif st.session_state.stage == 4:
         elif selected_route == safest_route:
             st.session_state.captain_report = report.strip()
             finish_mission(4)
+            st.session_state.mission4_promotion = promote_after_mission(4)
             st.session_state.stage = 5
             st.rerun()
         else:
+            lose_oxygen(
+                "산소 부족! 수면으로 올라가 산소를 채우고 다시 잠수하자!",
+                ["route_answer", "captain_report_input"],
+                [],
+            )
             show_notice("두 항로에서 가장 가파른 곳을 비교해 볼까?", "warning")
 
 elif st.session_state.stage == 5:
     st.header("🎉 작전 완료")
     st.balloons()
+    promotion = st.session_state.pop("mission4_promotion", None)
+    if promotion:
+        show_notice(promotion, "success")
     show_notice(
         f"축하한다, {st.session_state.crew_name} 승무원! "
         "안전한 항로를 찾아 바닷속 지도를 완성했다.",
